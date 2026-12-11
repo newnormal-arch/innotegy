@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:innotegy/models/farm_model.dart';
 import 'package:innotegy/services/kml_service.dart';
 import 'package:innotegy/widgets/app_sidebar.dart';
+import 'package:latlong2/latlong.dart';
 import 'farm_details_screen.dart';
 
 class FarmScreen
@@ -65,6 +68,7 @@ class _FarmScreenState
       final fetchedFarms = await KmlService.fetchMyMapsFarms(
         _myMapsId,
       );
+      if (!mounted) return;
       setState(
         () {
           _farms = fetchedFarms;
@@ -74,6 +78,7 @@ class _FarmScreenState
     } catch (
       e
     ) {
+      if (!mounted) return;
       setState(
         () {
           _errorMessage = e.toString().replaceAll(
@@ -503,9 +508,8 @@ class _FarmCard
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.network(
-                    'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80',
-                    fit: BoxFit.cover,
+                  _FarmBoundaryPreview(
+                    points: farm.points,
                   ),
                   Positioned(
                     top: 12,
@@ -579,11 +583,14 @@ class _FarmCard
                       const SizedBox(
                         width: 4,
                       ),
-                      Text(
-                        '${farm.areaInHectares.toStringAsFixed(1)} Hectares',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[600],
+                      Expanded(
+                        child: Text(
+                          '${farm.areaInHectares.toStringAsFixed(1)} Hectares  •  ${farm.points.length} pts',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -870,5 +877,504 @@ class _SidebarItem
         onTap: onTap,
       ),
     );
+  }
+}
+
+class _FarmBoundaryPreview
+    extends
+        StatelessWidget {
+  final List<
+    LatLng
+  >
+  points;
+
+  const _FarmBoundaryPreview({
+    required this.points,
+  });
+
+  /// Computes a Web Mercator XYZ tile index centered on the polygon bounds.
+  ({
+    int z,
+    int x,
+    int y,
+  })
+  _computeSatelliteTile(
+    List<
+      LatLng
+    >
+    pts,
+  ) {
+    double minLat = pts.first.latitude;
+    double maxLat = pts.first.latitude;
+    double minLng = pts.first.longitude;
+    double maxLng = pts.first.longitude;
+
+    for (final p in pts) {
+      minLat = math.min(
+        minLat,
+        p.latitude,
+      );
+      maxLat = math.max(
+        maxLat,
+        p.latitude,
+      );
+      minLng = math.min(
+        minLng,
+        p.longitude,
+      );
+      maxLng = math.max(
+        maxLng,
+        p.longitude,
+      );
+    }
+
+    final double centerLat =
+        (minLat +
+            maxLat) /
+        2;
+    final double centerLng =
+        (minLng +
+            maxLng) /
+        2;
+    final double span = math.max(
+      maxLat -
+          minLat,
+      maxLng -
+          minLng,
+    );
+
+    // Choose zoom so the farm fits comfortably inside a single 256px tile
+    int zoom = 16;
+    if (span >
+        0.08) {
+      zoom = 12;
+    } else if (span >
+        0.04) {
+      zoom = 13;
+    } else if (span >
+        0.02) {
+      zoom = 14;
+    } else if (span >
+        0.01) {
+      zoom = 15;
+    }
+
+    final int n =
+        1 <<
+        zoom;
+    final int tileX =
+        (((centerLng +
+                        180.0) /
+                    360.0) *
+                n)
+            .floor()
+            .clamp(
+              0,
+              n -
+                  1,
+            );
+
+    final double latRad =
+        centerLat *
+        (math.pi /
+            180.0);
+    final double mercatorN = math.log(
+      math.tan(
+            latRad,
+          ) +
+          (1.0 /
+              math.cos(
+                latRad,
+              )),
+    );
+    final int tileY =
+        (((1.0 -
+                        (mercatorN /
+                            math.pi)) /
+                    2.0) *
+                n)
+            .floor()
+            .clamp(
+              0,
+              n -
+                  1,
+            );
+
+    return (
+      z: zoom,
+      x: tileX,
+      y: tileY,
+    );
+  }
+
+  Widget _fallbackSurface() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(
+              0xFF1F3325,
+            ),
+            Color(
+              0xFF2D4735,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    if (points.length <
+        3) {
+      return Container(
+        color: const Color(
+          0xFFF1F8F2,
+        ),
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.pentagon_outlined,
+              size: 28,
+              color:
+                  const Color(
+                    0xFF1CB026,
+                  ).withOpacity(
+                    0.65,
+                  ),
+            ),
+            const SizedBox(
+              height: 4,
+            ),
+            Text(
+              '${points.length} boundary pts',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[700],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final tile = _computeSatelliteTile(
+      points,
+    );
+    // Esri World Imagery XYZ tile URL: /tile/{z}/{y}/{x}
+    final String satelliteUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${tile.z}/${tile.y}/${tile.x}';
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.network(
+          satelliteUrl,
+          fit: BoxFit.cover,
+          loadingBuilder:
+              (
+                context,
+                child,
+                progress,
+              ) {
+                if (progress ==
+                    null)
+                  return child;
+                return _fallbackSurface();
+              },
+          errorBuilder:
+              (
+                context,
+                error,
+                stackTrace,
+              ) {
+                return _fallbackSurface();
+              },
+        ),
+        // Subtle dark scrim so bright green boundary strokes stand out on imagery
+        Container(
+          color: Colors.black.withOpacity(
+            0.18,
+          ),
+        ),
+        CustomPaint(
+          painter: _PolygonBoundaryPainter(
+            points: points,
+            showGrid: false,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PolygonBoundaryPainter
+    extends
+        CustomPainter {
+  final List<
+    LatLng
+  >
+  points;
+  final bool showGrid;
+
+  const _PolygonBoundaryPainter({
+    required this.points,
+    this.showGrid = true,
+  });
+
+  @override
+  void paint(
+    Canvas canvas,
+    Size size,
+  ) {
+    if (showGrid) {
+      final gridPaint = Paint()
+        ..color =
+            const Color(
+              0xFF1CB026,
+            ).withOpacity(
+              0.08,
+            )
+        ..strokeWidth = 1;
+
+      const double step = 24;
+      for (
+        double x = 0;
+        x <=
+            size.width;
+        x += step
+      ) {
+        canvas.drawLine(
+          Offset(
+            x,
+            0,
+          ),
+          Offset(
+            x,
+            size.height,
+          ),
+          gridPaint,
+        );
+      }
+      for (
+        double y = 0;
+        y <=
+            size.height;
+        y += step
+      ) {
+        canvas.drawLine(
+          Offset(
+            0,
+            y,
+          ),
+          Offset(
+            size.width,
+            y,
+          ),
+          gridPaint,
+        );
+      }
+    }
+
+    double minLat = points.first.latitude;
+    double maxLat = points.first.latitude;
+    double minLng = points.first.longitude;
+    double maxLng = points.first.longitude;
+
+    for (final pt in points) {
+      minLat = math.min(
+        minLat,
+        pt.latitude,
+      );
+      maxLat = math.max(
+        maxLat,
+        pt.latitude,
+      );
+      minLng = math.min(
+        minLng,
+        pt.longitude,
+      );
+      maxLng = math.max(
+        maxLng,
+        pt.longitude,
+      );
+    }
+
+    final double latSpan = math.max(
+      maxLat -
+          minLat,
+      1e-6,
+    );
+    final double lngSpan = math.max(
+      maxLng -
+          minLng,
+      1e-6,
+    );
+
+    final double meanLatRad =
+        ((minLat +
+                maxLat) /
+            2) *
+        (math.pi /
+            180.0);
+    final double scaledLngSpan =
+        lngSpan *
+        math.max(
+          math
+              .cos(
+                meanLatRad,
+              )
+              .abs(),
+          0.2,
+        );
+
+    const double padding = 20.0;
+    final double availW = math.max(
+      size.width -
+          padding *
+              2,
+      10.0,
+    );
+    final double availH = math.max(
+      size.height -
+          padding *
+              2,
+      10.0,
+    );
+
+    final double scale = math.min(
+      availW /
+          scaledLngSpan,
+      availH /
+          latSpan,
+    );
+    final double drawnW =
+        scaledLngSpan *
+        scale;
+    final double drawnH =
+        latSpan *
+        scale;
+
+    final double offsetX =
+        (size.width -
+            drawnW) /
+        2;
+    final double offsetY =
+        (size.height -
+            drawnH) /
+        2;
+
+    final offsets = points.map(
+      (
+        pt,
+      ) {
+        final double dx =
+            offsetX +
+            ((pt.longitude -
+                        minLng) *
+                    math.max(
+                      math
+                          .cos(
+                            meanLatRad,
+                          )
+                          .abs(),
+                      0.2,
+                    )) *
+                scale;
+        final double dy =
+            offsetY +
+            (maxLat -
+                    pt.latitude) *
+                scale;
+        return Offset(
+          dx,
+          dy,
+        );
+      },
+    ).toList();
+
+    final path = ui.Path();
+    path.moveTo(
+      offsets.first.dx,
+      offsets.first.dy,
+    );
+    for (
+      int i = 1;
+      i <
+          offsets.length;
+      i++
+    ) {
+      path.lineTo(
+        offsets[i].dx,
+        offsets[i].dy,
+      );
+    }
+    path.close();
+
+    final fillPaint = Paint()
+      ..color =
+          const Color(
+            0xFF1CB026,
+          ).withOpacity(
+            0.28,
+          )
+      ..style = PaintingStyle.fill;
+
+    final strokePaint = Paint()
+      ..color = const Color(
+        0xFF39E545,
+      )
+      ..strokeWidth = 2.4
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
+
+    final vertexPaint = Paint()
+      ..color = const Color(
+        0xFF1CB026,
+      )
+      ..style = PaintingStyle.fill;
+
+    final vertexHaloPaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+
+    canvas.drawPath(
+      path,
+      fillPaint,
+    );
+    canvas.drawPath(
+      path,
+      strokePaint,
+    );
+
+    for (final pt in offsets) {
+      canvas.drawCircle(
+        pt,
+        4.4,
+        vertexHaloPaint,
+      );
+      canvas.drawCircle(
+        pt,
+        2.7,
+        vertexPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(
+    covariant _PolygonBoundaryPainter oldDelegate,
+  ) {
+    return oldDelegate.points !=
+            points ||
+        oldDelegate.showGrid !=
+            showGrid;
   }
 }
