@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:innotegy/screens/auditor/auditor_dashboard_screen.dart';
 import 'package:innotegy/screens/authentication_screen/sign_in_screen.dart';
 import 'package:innotegy/screens/consultant/manager_dashboard_screen.dart';
 import 'package:innotegy/screens/farmer/farmer_dashboard_screen.dart';
@@ -17,6 +18,7 @@ main() async {
       appId: '1:929404519467:web:df528bb2334d4dd31e566e',
       messagingSenderId: '929404519467',
       projectId: 'innotegy-saas',
+      storageBucket: 'gs://innotegy-saas.firebasestorage.app',
     ),
   );
 
@@ -187,6 +189,10 @@ class _RoleRouterState
                 return const FarmerDashboardScreen();
               case 'Owner':
                 return const ManagerDashboardScreen();
+              case 'Auditor':
+                return const AuditorDashboardScreen(
+                  myMapsId: '16V-t8nIWuYbt5LpNzJYxa_TDshAZCiA',
+                );
               default:
                 return const _BlockedScreen(
                   message: 'You have not been assigned a role. Please contact an admin for access.',

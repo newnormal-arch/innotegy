@@ -315,6 +315,9 @@ class _SignInFormSectionState
       );
       // No navigation needed: AuthGate reacts to the auth change
       // and shows the right dashboard for the user's role.
+      print(
+        'Sign-in successful for $email',
+      );
     } catch (
       e
     ) {

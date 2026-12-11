@@ -877,6 +877,7 @@ class _UsersTableCard
           'Field Manager',
           'Admin',
           'Owner',
+          'Auditor',
         ].contains(
           currentRole,
         )
@@ -963,6 +964,12 @@ class _UsersTableCard
                                   value: 'Owner',
                                   child: Text(
                                     'Owner',
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Auditor',
+                                  child: Text(
+                                    'Auditor',
                                   ),
                                 ),
                               ],

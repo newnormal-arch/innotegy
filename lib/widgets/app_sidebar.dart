@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:innotegy/screens/auditor/auditor_dashboard_screen.dart';
 import 'package:innotegy/screens/authentication_screen/sign_in_screen.dart';
 import 'package:innotegy/screens/consultant/manager_dashboard_screen.dart';
 import 'package:innotegy/screens/consultant/users_screen.dart';
+import 'package:innotegy/screens/doc_vault/document_storage_screen.dart';
 import 'package:innotegy/screens/farm/farm_screen.dart';
 import 'package:innotegy/screens/farmer/farmer_dashboard_screen.dart';
 import 'package:innotegy/screens/tasks/task_management_screen.dart';
@@ -33,7 +35,6 @@ class AppSidebarContent
 
       if (!context.mounted) return;
 
-      // Navigate back to Sign In and clear route history
       Navigator.of(
         context,
       ).pushAndRemoveUntil(
@@ -136,14 +137,21 @@ class AppSidebarContent
                     );
                   }
 
-                  final userData =
+                  final Map<
+                    String,
+                    dynamic
+                  >
+                  userData =
                       snapshot.data?.data() ??
-                      {};
+                      <
+                        String,
+                        dynamic
+                      >{};
                   final String userRole =
-                      userData['userRole'] ??
+                      userData['userRole']
+                          as String? ??
                       '';
 
-                  // Define role permissions
                   final bool isManagerOrOwner =
                       [
                         'Owner',
@@ -156,8 +164,11 @@ class AppSidebarContent
                   final bool isFieldWorker =
                       userRole ==
                       'Field Worker';
+                  final bool isAuditor =
+                      userRole ==
+                      'Auditor';
 
-                  List<
+                  final List<
                     Widget
                   >
                   sidebarItems = [];
@@ -194,8 +205,30 @@ class AppSidebarContent
                         ),
                       ),
                     );
+                  }
 
-                    // Management Tools (Users & Task Management)
+                  // 3. Auditor Tab: Visible ONLY to Auditor
+                  if (isAuditor) {
+                    sidebarItems.add(
+                      _SidebarItem(
+                        icon: Icons.verified_user_outlined,
+                        label: 'Dashboard',
+                        isActive:
+                            activeRoute ==
+                            'Dashboard',
+                        onTap: () => _navigateTo(
+                          context,
+                          const AuditorDashboardScreen(
+                            myMapsId: '16V-t8nIWuYbt5LpNzJYxa_TDshAZCiA',
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  // 4. Management & Farm Tools
+                  if (isManagerOrOwner ||
+                      isAuditor) {
                     sidebarItems.addAll(
                       [
                         _SidebarItem(
@@ -231,11 +264,22 @@ class AppSidebarContent
                             const FarmScreen(),
                           ),
                         ),
+                        _SidebarItem(
+                          icon: Icons.file_present_outlined,
+                          label: 'Documents',
+                          isActive:
+                              activeRoute ==
+                              'Documents',
+                          onTap: () => _navigateTo(
+                            context,
+                            const CertificationVaultScreen(),
+                          ),
+                        ),
                       ],
                     );
                   }
 
-                  // Shared / General Tabs (Reports, Settings, Farm Details)
+                  // 5. Shared / General Tabs
                   sidebarItems.addAll(
                     [
                       _SidebarItem(
